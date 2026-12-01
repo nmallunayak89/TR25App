@@ -1,5 +1,7 @@
 package com.postaltools.tr25.ui.diary
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,6 +82,31 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
     var noteText by remember { mutableStateOf("") }
 
     fun persist(list: List<JourneyRow>) { all = list; app.diary.save(list) }
+
+    // ---- Excel template / import
+    val ctx = LocalContext.current
+    var pendingImport by remember { mutableStateOf<com.postaltools.tr25.logic.ExcelImport.Result?>(null) }
+    val saveTemplate = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                ctx.assets.open("TR25_Monthly_Template.xlsx").use { i -> ctx.contentResolver.openOutputStream(uri)!!.use { i.copyTo(it) } }
+            }.isSuccess
+            android.widget.Toast.makeText(ctx, if (ok) "Template saved – fill it in Excel / WPS and import" else "Could not save", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    val openExcel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val r = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { com.postaltools.tr25.logic.ExcelImport.parse(it) } }
+            r.onSuccess { res ->
+                if (res.journeys.isEmpty() && res.notes.isEmpty())
+                    android.widget.Toast.makeText(ctx, "No journeys or diary notes found in the file", android.widget.Toast.LENGTH_LONG).show()
+                else pendingImport = res
+            }.onFailure {
+                android.widget.Toast.makeText(ctx, "Could not read the file: ${it.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     val month = journeysOf(all, ym)
     val tours = Tours.tours(month, hq)
@@ -194,6 +221,14 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
                 }
             }
 
+            // Excel: fill the month in the template and import it
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { saveTemplate.launch("TR25_Monthly_Template.xlsx") }, Modifier.weight(1f)) { Text("Excel template") }
+                Button(onClick = {
+                    openExcel.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
+                }, Modifier.weight(1f)) { Text("Import Excel") }
+            }
+
             // Day-wise diary details (printed in the Diary report)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -261,6 +296,31 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
                 }
             }
         }
+    }
+
+    pendingImport?.let { res ->
+        val months = res.journeys.mapNotNull { Dates.parseDateTime(it.depDateTime)?.let { d -> YearMonth.from(d) } }.distinct().sorted()
+        val old = all.count { j -> Dates.parseDateTime(j.depDateTime)?.let { YearMonth.from(it) in months } ?: false }
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Import from Excel") },
+            text = {
+                Text("${res.journeys.size} journeys" + (if (months.isNotEmpty()) " for " + months.joinToString(", ") { it.format(MONTH) } else "") +
+                    " and ${res.notes.size} diary notes found." +
+                    (if (old > 0) "\n\nThe $old journeys already entered for ${if (months.size > 1) "these months" else "this month"} will be replaced." else ""))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val keep = all.filterNot { j -> Dates.parseDateTime(j.depDateTime)?.let { YearMonth.from(it) in months } ?: false }
+                    persist(keep + res.journeys)
+                    notes = notes + res.notes; app.reports.saveDays(notes)
+                    months.firstOrNull()?.let { ym = it }
+                    android.widget.Toast.makeText(ctx, "Imported ${res.journeys.size} journeys and ${res.notes.size} notes", android.widget.Toast.LENGTH_LONG).show()
+                    pendingImport = null
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
+        )
     }
 
     noteDay?.let { d ->

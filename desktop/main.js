@@ -39,6 +39,15 @@ ipcMain.handle('pdf', async (_e, { html, name, landscape }) => {
   return 'Saved ' + path.basename(r.filePath);
 });
 
+// Copy of the blank Excel template.
+ipcMain.handle('template', async () => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: 'TR25_Monthly_Template.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+  if (r.canceled || !r.filePath) return 'Cancelled';
+  fs.writeFileSync(r.filePath, fs.readFileSync(path.join(appDir, 'TR25_Monthly_Template.xlsx')));
+  shell.openPath(r.filePath);
+  return 'Template saved';
+});
+
 // Word (.doc), CSV and backup files.
 ipcMain.handle('save', async (_e, { name, text }) => {
   const ext = path.extname(name).slice(1) || 'txt';

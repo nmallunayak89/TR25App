@@ -207,6 +207,14 @@ nav button.on{color:var(--red);font-weight:700}
       <button class="btn2" onclick="openTour()">+ New tour</button>
       <button class="btn2" onclick="openReturn()">+ Return of last</button>
     </div>
+    <div class="card" style="padding:10px 14px">
+      <div class="row" style="align-items:center">
+        <b style="flex:1 1 200px">Excel: fill the month in the template and import it</b>
+        <button class="btn2" onclick="getTemplate()">Excel template</button>
+        <button class="btn" onclick="$('xlimp').click()">Import from Excel</button>
+      </div>
+      <input type="file" id="xlimp" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hide" onchange="importExcel(this)">
+    </div>
     <div id="diary"></div>
     <div class="card">
       <h2>Daily diary – details of each day</h2>
@@ -556,7 +564,7 @@ const same=(a,b)=>!!a&&!!b&&a.trim().toLowerCase()===b.trim().toLowerCase();
 const fmtD=d=>d?d.split('-').reverse().join('-'):'';
 const rs=n=>'₹ '+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const mname=m=>m?new Date(m+'-01T00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}):'';
-const isBike=l=>l.mode.startsWith('Own Bike');
+const isBike=l=>/own|bike|motor ?cycle|scooter|rma/i.test(l.mode||'');
 const dkey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 function toast(t){const x=$('toast');x.textContent=t;x.classList.add('on');clearTimeout(x._t);x._t=setTimeout(()=>x.classList.remove('on'),2200)}
 
@@ -1030,6 +1038,83 @@ window.repOut=(what,fmt)=>{const p=period(cur,rpart);
   const tag=(p.part?`_${p.part}FN`:'')+'_'+p.monthText;
   if(what==='diary'){fmt==='pdf'?outPDF(diaryReport(p,false),'Diary'+tag+'.pdf',false):outFile('Diary'+tag+'.doc','application/msword',diaryReport(p,true))}
   else{fmt==='pdf'?outPDF(tourMoment(p,false),'Tour_Moment'+tag+'.pdf',true):outFile('Tour_Moment'+tag+'.doc','application/msword',tourMoment(p,true))}};
+
+/* ---------- Excel (.xlsx) import – no add-ons needed ---------- */
+async function unzipEntries(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let eocd=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-66000);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error('Not an Excel (.xlsx) file');
+  const n=dv.getUint16(eocd+10,true);let p=dv.getUint32(eocd+16,true);const out={};const td=new TextDecoder();
+  for(let k=0;k<n;k++){
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    const name=td.decode(u8.subarray(p+46,p+46+nl));p+=46+nl+el+cl;
+    const start=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true);const data=u8.slice(start,start+csize);
+    out[name]=method===0?data:method===8?new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):null;
+  }
+  return out;
+}
+async function readXlsx(buf){
+  const z=await unzipEntries(buf),td=new TextDecoder(),xml=n=>z[n]?new DOMParser().parseFromString(td.decode(z[n]),'application/xml'):null;
+  const ss=[];const sx=xml('xl/sharedStrings.xml');if(sx)[...sx.getElementsByTagName('si')].forEach(si=>ss.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join('')));
+  const rels={};const rx=xml('xl/_rels/workbook.xml.rels');if(rx)[...rx.getElementsByTagName('Relationship')].forEach(r=>rels[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheets={};const wbx=xml('xl/workbook.xml');
+  [...wbx.getElementsByTagName('sheet')].forEach(sh=>{
+    const id=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    let t=rels[id]||'';t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+    const sx2=xml(t);if(!sx2)return;const rows=[];
+    [...sx2.getElementsByTagName('row')].forEach(row=>{const ri=+row.getAttribute('r')-1;const r=rows[ri]=rows[ri]||[];
+      [...row.getElementsByTagName('c')].forEach(c=>{const ref=c.getAttribute('r')||'';const L=ref.replace(/\d+/g,'');
+        let ci=0;for(const ch of L)ci=ci*26+ch.charCodeAt(0)-64;ci--;
+        const ty=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val='';
+        if(ty==='s')val=ss[+(v?v.textContent:0)]||'';else if(ty==='inlineStr')val=[...c.getElementsByTagName('t')].map(t=>t.textContent).join('');
+        else if(ty==='str'||ty==='e')val=v?v.textContent:'';else if(v)val=Number(v.textContent);
+        r[ci]=val})});
+    sheets[sh.getAttribute('name')]=rows});
+  return sheets;
+}
+const pad2=n=>String(n).padStart(2,'0');
+function xlDate(v){
+  if(typeof v==='number'&&v>20000){const d=new Date(Math.round((v-25569)*864e5));return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth()+1)}-${pad2(d.getUTCDate())}`}
+  const m=String(v||'').trim().match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{2,4})/);if(!m)return '';
+  const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad2(m[2])}-${pad2(m[1])}`}
+function xlTime(v){
+  if(typeof v==='number'){const f=v%1;const mins=Math.round(f*1440)%1440;return `${pad2(Math.floor(mins/60))}:${pad2(mins%60)}`}
+  const m=String(v||'').trim().match(/^(\d{1,2})[:.](\d{2})\s*(am|pm)?/i);if(!m)return '';
+  let h=+m[1];if(m[3]&&/pm/i.test(m[3])&&h<12)h+=12;if(m[3]&&/am/i.test(m[3])&&h===12)h=0;return `${pad2(h)}:${m[2]}`}
+const xs=v=>v===undefined||v===null?'':typeof v==='number'?String(Math.round(v*100)/100):String(v).trim();
+function parseTemplate(sheets){
+  const J=sheets['Journeys']||Object.values(sheets).find(r=>r.some(x=>x&&x.some(c=>/^date$/i.test(xs(c)))));
+  const entries=[],notes={};
+  if(J){
+    const hi=J.findIndex(r=>r&&r.some(c=>/^date$/i.test(xs(c)))&&r.some(c=>/^from$/i.test(xs(c))));
+    if(hi>=0){const H=J[hi].map(c=>xs(c).toLowerCase());
+      const col=re=>H.findIndex(h=>re.test(h));
+      const C={sl:col(/^sl/),fd:col(/^date$/),ft:col(/^dep/),fs:col(/^from$/),td:col(/^arr.*date/),tt:col(/^arr.*time/),ts:col(/^to$/),mode:col(/^mode/),cls:col(/^class/),
+        fare:col(/^fare/),km:col(/^km/),wt:col(/^work type/),off:col(/^office/),cref:col(/^case/),purp:col(/^purpose/),rem:col(/^remark/)};
+      J.slice(hi+1).forEach(r=>{if(!r)return;const g=k=>C[k]>=0?r[C[k]]:'';
+        if(/^eg/i.test(xs(g('sl'))))return;const fd=xlDate(g('fd'));if(!fd)return;
+        if(!xs(g('fs'))&&!xs(g('ts')))return;
+        entries.push({id:uid(),fd,ft:xlTime(g('ft')),fs:xs(g('fs')),td:xlDate(g('td'))||fd,tt:xlTime(g('tt')),ts:xs(g('ts')),
+          mode:xs(g('mode'))||'Bus',cls:xs(g('cls')),fare:xs(g('fare')),km:xs(g('km')),wt:xs(g('wt')),off:xs(g('off')),cref:xs(g('cref')),purp:xs(g('purp')),rem:xs(g('rem'))})})}
+  }
+  const D=sheets['Daily Diary'];
+  if(D)D.forEach((r,i)=>{if(!r||i<3)return;const d=xlDate(r[0]);const t=xs(r[2]);if(d&&t)notes[d]=t});
+  return {entries,notes};
+}
+window.importExcel=async inp=>{const f=inp.files[0];inp.value='';if(!f)return;
+  try{
+    const {entries,notes}=parseTemplate(await readXlsx(await f.arrayBuffer()));
+    if(!entries.length&&!Object.keys(notes).length)return toast('No journeys or diary notes found in the file');
+    const months=[...new Set(entries.map(e=>e.fd.slice(0,7)))].sort();
+    const old=months.reduce((a,m)=>a+((S.months[m]||{}).entries||[]).length,0);
+    if(!confirm(`Import ${entries.length} journeys${months.length?' for '+months.map(mname).join(', '):''} and ${Object.keys(notes).length} diary notes?`+(old?`\n\nThe ${old} journeys already entered for ${months.length>1?'these months':'this month'} will be replaced.`:'')))return;
+    months.forEach(m=>{mon(m).entries=entries.filter(e=>e.fd.slice(0,7)===m)});
+    Object.assign(notesOf(),notes);persist();
+    setMonth(months[0]||Object.keys(notes).sort()[0].slice(0,7));toast(`Imported ${entries.length} journeys and ${Object.keys(notes).length} notes`);
+  }catch(e){toast('Could not read the file: '+e.message)}};
+window.getTemplate=()=>{
+  if(window.desktop&&desktop.template){desktop.template().then(r=>toast(r||'Saved'));return}
+  const a=document.createElement('a');a.href='TR25_Monthly_Template.xlsx';a.download='TR25_Monthly_Template.xlsx';document.body.appendChild(a);a.click();a.remove()};
 
 /* ---------- backup / restore ---------- */
 window.backup=()=>outFile(`TR25_backup_${new Date().toISOString().slice(0,10)}.json`,'application/json',JSON.stringify({app:'tr25',v:2,data:S}));

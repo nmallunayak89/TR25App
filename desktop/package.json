@@ -1,7 +1,7 @@
 {
   "name": "tr25-bill-generator",
   "productName": "TR-25 Bill Generator",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "TR-25A TA bill, Tour Diary and Tour Moment reports for postal officials (offline)",
   "author": "Mallikarjuna, Inspector Posts",
   "main": "main.js",
