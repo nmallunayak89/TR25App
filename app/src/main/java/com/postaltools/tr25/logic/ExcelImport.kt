@@ -10,8 +10,10 @@ object ExcelImport {
 
     data class Result(val journeys: List<JourneyRow>, val notes: Map<String, String>)
 
-    private fun unxml(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-        .replace("&apos;", "'").replace("&amp;", "&")
+    private fun unxml(s: String) = s
+        .replace(Regex("&#x([0-9a-fA-F]+);")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+        .replace(Regex("&#(\\d+);")) { String(Character.toChars(it.groupValues[1].toInt())) }
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 
     /** Sheet name → rows (row index → column index → value as String; numbers as plain decimals). */
     fun readSheets(input: InputStream): Map<String, Map<Int, Map<Int, String>>> {
@@ -70,8 +72,14 @@ object ExcelImport {
     fun time(v: String?): String {
         val s = v?.trim().orEmpty()
         s.toDoubleOrNull()?.let { d ->
-            val mins = (Math.round((d % 1.0) * 1440) % 1440).toInt()
-            return "${pad(mins / 60)}:${pad(mins % 60)}"
+            if (d < 1.0 || d > 20000) {   // Excel time (fraction of a day) or date-time serial
+                val mins = (Math.round((d % 1.0) * 1440) % 1440).toInt()
+                return "${pad(mins / 60)}:${pad(mins % 60)}"
+            }
+            if (d < 24) {                 // typed as 9.05 meaning 09:05
+                val h = d.toInt(); val m = Math.round((d - h) * 100).toInt()
+                if (m < 60) return "${pad(h)}:${pad(m)}"
+            }
         }
         val m = Regex("^(\\d{1,2})[:.](\\d{2})\\s*(am|pm)?", RegexOption.IGNORE_CASE).find(s) ?: return ""
         var h = m.groupValues[1].toInt()

@@ -1078,7 +1078,10 @@ function xlDate(v){
   const m=String(v||'').trim().match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{2,4})/);if(!m)return '';
   const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad2(m[2])}-${pad2(m[1])}`}
 function xlTime(v){
-  if(typeof v==='number'){const f=v%1;const mins=Math.round(f*1440)%1440;return `${pad2(Math.floor(mins/60))}:${pad2(mins%60)}`}
+  if(typeof v==='number'){
+    if(v<1||v>20000){const mins=Math.round((v%1)*1440)%1440;return `${pad2(Math.floor(mins/60))}:${pad2(mins%60)}`}
+    if(v<24){const h=Math.floor(v),m=Math.round((v-h)*100);if(m<60)return `${pad2(h)}:${pad2(m)}`}
+    return ''}
   const m=String(v||'').trim().match(/^(\d{1,2})[:.](\d{2})\s*(am|pm)?/i);if(!m)return '';
   let h=+m[1];if(m[3]&&/pm/i.test(m[3])&&h<12)h+=12;if(m[3]&&/am/i.test(m[3])&&h===12)h=0;return `${pad2(h)}:${m[2]}`}
 const xs=v=>v===undefined||v===null?'':typeof v==='number'?String(Math.round(v*100)/100):String(v).trim();
