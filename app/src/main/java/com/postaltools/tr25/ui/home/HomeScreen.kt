@@ -36,7 +36,7 @@ import com.postaltools.tr25.ui.theme.PostalRed
 import com.postaltools.tr25.ui.theme.PostalRedDark
 
 @Composable
-fun HomeScreen(onNew: () -> Unit, onList: (ListMode) -> Unit, onSettings: () -> Unit, onDiary: () -> Unit) {
+fun HomeScreen(onNew: () -> Unit, onList: (ListMode) -> Unit, onSettings: () -> Unit, onDiary: () -> Unit, onExcel: (Boolean) -> Unit = {}) {
     val app = LocalContext.current.applicationContext as TrApp
     val bills by remember { app.repo.observeAll() }.collectAsState(initial = emptyList())
     val drafts = bills.count { it.status == "DRAFT" }
@@ -63,6 +63,8 @@ fun HomeScreen(onNew: () -> Unit, onList: (ListMode) -> Unit, onSettings: () -> 
         }
 
         Column(Modifier.padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("XL", "Upload monthly Excel", "Fill the month in the Excel template and upload it here", primary = true, onClick = { onExcel(true) })
+            Tile("⇩", "Get Excel template", "Save the blank monthly template to fill in Excel / WPS", onClick = { onExcel(false) })
             Tile("★", "Tour Diary", "Enter tours day by day, month-wise; make the bill from it", primary = true, onClick = onDiary)
             Tile("A", "Create New TR-25 Bill", "Enter the details once; totals are worked out for you", primary = true, onClick = onNew)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

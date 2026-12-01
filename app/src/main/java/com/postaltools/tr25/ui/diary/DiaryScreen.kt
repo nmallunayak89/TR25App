@@ -69,7 +69,7 @@ fun journeysOf(all: List<JourneyRow>, ym: YearMonth): List<JourneyRow> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (String) -> Unit = {}) {
+fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (String) -> Unit = {}, excelAction: String = "") {
     val app = LocalContext.current.applicationContext as TrApp
     val hq = remember { app.settings.load().headquarters }
     var all by remember { mutableStateOf(app.diary.load()) }
@@ -108,6 +108,16 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
         }
     }
 
+    // Opened from Home: start the upload / template save straight away.
+    var excelDone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(excelAction) {
+        if (!excelDone && excelAction.isNotEmpty()) {
+            excelDone = true
+            if (excelAction == "import") openExcel.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
+            else saveTemplate.launch("TR25_Monthly_Template.xlsx")
+        }
+    }
+
     val month = journeysOf(all, ym)
     val tours = Tours.tours(month, hq)
     val daDays = Tours.daDays(tours)
@@ -125,7 +135,12 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = { TextButton(onClick = { onReports(ym.toString()) }) { Text("REPORTS", color = Color.White, fontWeight = FontWeight.Bold) } },
+                actions = {
+                    TextButton(onClick = {
+                        openExcel.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "*/*"))
+                    }) { Text("EXCEL", color = Color.White, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = { onReports(ym.toString()) }) { Text("REPORTS", color = Color.White, fontWeight = FontWeight.Bold) }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary, titleContentColor = Color.White,
                     navigationIconContentColor = Color.White, actionIconContentColor = Color.White,

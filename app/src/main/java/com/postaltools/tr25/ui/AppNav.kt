@@ -32,6 +32,7 @@ fun AppNav() {
                 onList = { nav.navigate(Routes.list(it)) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onDiary = { nav.navigate(Routes.DIARY) },
+                onExcel = { upload -> nav.navigate(if (upload) "diary?excel=import" else "diary?excel=template") },
             )
         }
         composable(
@@ -91,8 +92,12 @@ fun AppNav() {
                 },
             )
         }
-        composable(Routes.DIARY) {
+        composable(
+            "diary?excel={excel}",
+            arguments = listOf(navArgument("excel") { type = NavType.StringType; defaultValue = "" }),
+        ) { entry ->
             com.postaltools.tr25.ui.diary.DiaryScreen(
+                excelAction = entry.arguments?.getString("excel") ?: "",
                 onBack = { nav.popBackStack() },
                 onCreateBill = { m -> nav.navigate(Routes.edit(0, m)) },
                 onReports = { m -> nav.navigate("reports/$m") },
