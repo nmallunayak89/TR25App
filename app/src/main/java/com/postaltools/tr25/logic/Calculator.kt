@@ -73,7 +73,8 @@ object Calculator {
             val f = num("journey.$i.fare", j.fare, "Journey $n fare")
             val d = num("journey.$i.distanceKm", j.distanceKm, "Journey $n distance")
             // Bus / rail / air / taxi / auto: actual fare only – their distance is not road mileage.
-            if (!Tours.isPublicTransport(j.modeClass)) {
+            if (!Tours.isPublicTransport(j.modeClass) && !Tours.isNoClaimMode(j.modeClass)) {
+                if (j.modeClass.isBlank() && d.signum() > 0) warnings += "Journey $n has no mode of travel, so its $d Km is counted as own-vehicle mileage."
                 val dayKey = Dates.parseDateTime(j.depDateTime)?.toLocalDate()?.toString() ?: "row$i"
                 kmByDay[dayKey] = (kmByDay[dayKey] ?: BigDecimal.ZERO) + d
             }

@@ -48,12 +48,15 @@ import androidx.compose.ui.unit.dp
 import com.postaltools.tr25.TrApp
 import com.postaltools.tr25.data.JourneyRow
 import com.postaltools.tr25.logic.Dates
+import com.postaltools.tr25.logic.Distances
 import com.postaltools.tr25.logic.Money
 import com.postaltools.tr25.logic.Tours
 import com.postaltools.tr25.ui.components.DateField
 import com.postaltools.tr25.ui.components.Field
 import com.postaltools.tr25.ui.components.FieldKind
+import com.postaltools.tr25.ui.components.MapDistance
 import com.postaltools.tr25.ui.components.MoneyField
+import com.postaltools.tr25.ui.components.PlaceField
 import com.postaltools.tr25.ui.components.SuggestField
 import com.postaltools.tr25.ui.edit.MODES
 import com.postaltools.tr25.ui.edit.PURPOSES
@@ -101,7 +104,7 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
             r.onSuccess { res ->
                 if (res.journeys.isEmpty() && res.notes.isEmpty())
                     android.widget.Toast.makeText(ctx, "No journeys or diary notes found in the file", android.widget.Toast.LENGTH_LONG).show()
-                else pendingImport = res
+                else pendingImport = res.copy(journeys = res.journeys.map(Distances::fillBlank))
             }.onFailure {
                 android.widget.Toast.makeText(ctx, "Could not read the file: ${it.message}", android.widget.Toast.LENGTH_LONG).show()
             }
@@ -179,15 +182,16 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
                         Text(if (editing >= 0) "Edit journey" else "New journey", fontWeight = FontWeight.Bold)
                         fun upd(f: (JourneyRow) -> JourneyRow) { draft = f(d) }
                         DateField("Departure date and time", d.depDateTime, { v -> upd { it.copy(depDateTime = v) } }, withTime = true)
-                        Field("From", d.fromPlace, { v -> upd { it.copy(fromPlace = v) } })
+                        PlaceField("From", d.fromPlace, { v -> upd { Distances.onPlaceChange(it, it.copy(fromPlace = v)) } })
                         DateField("Arrival date and time", d.arrDateTime, { v -> upd { it.copy(arrDateTime = v) } }, withTime = true)
-                        Field("To", d.toPlace, { v -> upd { it.copy(toPlace = v) } })
+                        PlaceField("To", d.toPlace, { v -> upd { Distances.onPlaceChange(it, it.copy(toPlace = v)) } })
                         SuggestField("Mode of travel and class", d.modeClass, MODES, { v -> upd { it.copy(modeClass = v) } })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MoneyField("Fare paid", d.fare, { v -> upd { it.copy(fare = v) } }, modifier = Modifier.weight(1f))
                             Field("Distance Km", d.distanceKm, { v -> upd { it.copy(distanceKm = v) } },
                                 kind = FieldKind.NUMBER, modifier = Modifier.weight(1f))
                         }
+                        MapDistance(d.fromPlace, d.toPlace, d.distanceKm) { v -> upd { it.copy(distanceKm = v) } }
                         SuggestField("Work type", d.workType, com.postaltools.tr25.ui.edit.WORK_TYPES, { v -> upd { it.copy(workType = v) } })
                         Field("Office / establishment inspected or visited", d.office, { v -> upd { it.copy(office = v) } })
                         Field("Case No. / reference (if any)", d.caseRef, { v -> upd { it.copy(caseRef = v) } })
@@ -231,7 +235,9 @@ fun DiaryScreen(onBack: () -> Unit, onCreateBill: (String) -> Unit, onReports: (
                     }, Modifier.weight(1f)) { Text("+ Journey") }
                     OutlinedButton(onClick = {
                         startNew(JourneyRow(fromPlace = last?.toPlace ?: "", toPlace = hq, modeClass = last?.modeClass ?: "",
-                            fare = last?.fare ?: "", distanceKm = last?.distanceKm ?: "", purpose = "Return to headquarters"))
+                            fare = last?.fare ?: "", 
+                            distanceKm = last?.let { l -> Distances.km(l.toPlace, hq)?.toString() ?: if (Tours.isHq(l.fromPlace, hq)) l.distanceKm else "" } ?: "",
+                            purpose = "Return to headquarters"))
                     }, Modifier.weight(1f), enabled = last != null) { Text("+ Return to HQ") }
                 }
             }

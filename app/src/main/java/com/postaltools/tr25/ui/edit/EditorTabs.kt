@@ -30,10 +30,14 @@ import com.postaltools.tr25.data.RoadRow
 import com.postaltools.tr25.logic.Money
 import com.postaltools.tr25.logic.Validator
 import com.postaltools.tr25.logic.Dates
+import com.postaltools.tr25.logic.Distances
+import com.postaltools.tr25.logic.Tours
 import com.postaltools.tr25.ui.components.DateField
 import com.postaltools.tr25.ui.components.Field
 import com.postaltools.tr25.ui.components.FieldKind
+import com.postaltools.tr25.ui.components.MapDistance
 import com.postaltools.tr25.ui.components.MoneyField
+import com.postaltools.tr25.ui.components.PlaceField
 import com.postaltools.tr25.ui.components.Section
 import com.postaltools.tr25.ui.components.SuggestField
 import com.postaltools.tr25.ui.components.YesNo
@@ -125,11 +129,11 @@ fun JourneysTab(vm: EditorViewModel) {
                 Text("Departure", style = MaterialTheme.typography.labelLarge)
                 DateField("(1) Date and time", j.depDateTime, { v -> upd { it.copy(depDateTime = v) } }, withTime = true,
                     error = vm.errorFor("journey.$i.depDateTime"))
-                Field("(2) From *", j.fromPlace, { v -> upd { it.copy(fromPlace = v) } }, error = vm.errorFor("journey.$i.fromPlace"))
+                PlaceField("(2) From *", j.fromPlace, { v -> upd { Distances.onPlaceChange(it, it.copy(fromPlace = v)) } }, error = vm.errorFor("journey.$i.fromPlace"))
                 Text("Arrival", style = MaterialTheme.typography.labelLarge)
                 DateField("(3) Date and time", j.arrDateTime, { v -> upd { it.copy(arrDateTime = v) } }, withTime = true,
                     error = vm.errorFor("journey.$i.arrDateTime"))
-                Field("(4) To *", j.toPlace, { v -> upd { it.copy(toPlace = v) } }, error = vm.errorFor("journey.$i.toPlace"))
+                PlaceField("(4) To *", j.toPlace, { v -> upd { Distances.onPlaceChange(it, it.copy(toPlace = v)) } }, error = vm.errorFor("journey.$i.toPlace"))
                 SuggestField("(5) Mode of travel and class", j.modeClass, MODES, { v -> upd { it.copy(modeClass = v) } })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MoneyField("(6) Fare paid", j.fare, { v -> upd { it.copy(fare = v) } },
@@ -137,6 +141,7 @@ fun JourneysTab(vm: EditorViewModel) {
                     Field("(7) Distance Km", j.distanceKm, { v -> upd { it.copy(distanceKm = v) } },
                         kind = FieldKind.NUMBER, error = vm.errorFor("journey.$i.distanceKm"), modifier = Modifier.weight(1f))
                 }
+                MapDistance(j.fromPlace, j.toPlace, j.distanceKm) { v -> upd { it.copy(distanceKm = v) } }
                 Text("(8) Duration of halt", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Field("Days", j.haltDays, { v -> upd { it.copy(haltDays = v) } }, kind = FieldKind.WHOLE,
@@ -162,6 +167,9 @@ fun JourneysTab(vm: EditorViewModel) {
                 if (n > 0) "$n journeys loaded from Tour Diary (${ym.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${ym.year})"
                 else "No diary journeys for that month", android.widget.Toast.LENGTH_SHORT).show()
         }
+        if (b.journeys.any { Distances.fillBlank(it) != it }) AddButton("Fill blank distances from map") {
+            vm.update { it.copy(journeys = it.journeys.map(Distances::fillBlank)) }
+        }
         AddButton("Add connecting journey (from last place)") {
             vm.update {
                 val last = it.journeys.lastOrNull { j -> !Validator.isEmptyJourney(j) }
@@ -175,7 +183,10 @@ fun JourneysTab(vm: EditorViewModel) {
                 val last = it.journeys.lastOrNull { j -> !Validator.isEmptyJourney(j) } ?: JourneyRow()
                 it.copy(journeys = it.journeys.filterNot { j -> Validator.isEmptyJourney(j) } + JourneyRow(
                     fromPlace = last.toPlace, toPlace = it.headquarters, modeClass = last.modeClass,
-                    fare = last.fare, distanceKm = last.distanceKm, purpose = "Return to headquarters",
+                    fare = last.fare,
+                    distanceKm = Distances.km(last.toPlace, it.headquarters)?.toString()
+                        ?: if (Tours.isHq(last.fromPlace, it.headquarters)) last.distanceKm else "",
+                    purpose = "Return to headquarters",
                 ))
             }
         }

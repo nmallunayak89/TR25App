@@ -148,8 +148,8 @@ nav button.on{color:var(--red);font-weight:700}
     <div class="card hide" id="form">
       <h2 id="f_title">Add tour entry</h2>
       <div class="grid">
-        <div><label>From (station)</label><input id="f_fs"></div>
-        <div><label>To (station)</label><input id="f_ts"></div>
+        <div><label>From (station)</label><input id="f_fs" list="oflist"></div>
+        <div><label>To (station)</label><input id="f_ts" list="oflist"></div>
         <div><label>Departure date</label><input type="date" id="f_fd"></div>
         <div><label>Departure time</label><input type="time" id="f_ft"></div>
         <div><label>Arrival date</label><input type="date" id="f_td"></div>
@@ -157,7 +157,7 @@ nav button.on{color:var(--red);font-weight:700}
         <div><label>Mode of travel</label><select id="f_mode"></select></div>
         <div><label>Class</label><input id="f_cls" value="Ordinary"></div>
         <div><label>Fare paid (₹)</label><input type="number" inputmode="decimal" id="f_fare"></div>
-        <div><label>Distance (km)</label><input type="number" inputmode="decimal" id="f_km"></div>
+        <div><label>Distance (km)</label><input type="number" inputmode="decimal" id="f_km"><small id="f_kmh"></small></div>
         <div class="full"><label>Purpose / work done</label><input id="f_purp" placeholder="e.g. Annual inspection of Kolar HO"></div>
         <div class="full"><label class="chk"><input type="checkbox" id="f_endHQ"> This journey reaches HQ (tour ends here)</label></div>
         <div class="full" id="retbox">
@@ -221,6 +221,7 @@ nav button.on{color:var(--red);font-weight:700}
       <p class="note" style="margin-top:0">Write what was done each day. A blank day is filled from its journeys, or "At HQ" / "Sunday Off".</p>
       <div id="notes"></div>
     </div>
+    <datalist id="oflist"></datalist>
     <datalist id="wtlist"><option>Annual inspection of Post Office</option><option>Inspection of Branch Office</option><option>Surprise visit</option><option>Inquiry / Case</option><option>Complaint enquiry</option><option>Mail verification</option><option>Verification of accounts</option><option>Meeting</option><option>Training</option><option>Other work</option></datalist>
   </section>
 
@@ -324,6 +325,7 @@ nav button.on{color:var(--red);font-weight:700}
 <div class="toast" id="toast"></div>
 <div id="print"></div>
 
+<script src="distances.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -444,18 +446,28 @@ window.openForm=(e)=>{
   const last=entries().slice(-1)[0];
   const d=e||{fs:last?last.ts:S.profile.hq,ts:'',fd:defDate(),ft:'',td:'',tt:'',mode:last?last.mode:'Bus',cls:last?last.cls:'Ordinary',fare:'',km:'',purp:'',rem:''};
   FF.forEach(k=>$('f_'+k).value=d[k]||'');if(!e)$('f_td').value=d.fd;$('f_endHQ').checked=e?endsHQ(e):false;
+  kmWas=[d.fs||'',d.ts||''];$('f_kmh').textContent=kmHint(kmWas[0],kmWas[1],d.km||'');
   $('retbox').classList.add('hide');$('r_on').checked=false;['fd','ft','td','tt','fare','km'].forEach(k=>$('r_'+k).value='');syncRet();retToggle();
   $('form').classList.remove('hide');$('quick').classList.add('hide');$('fab').classList.add('hide');
   window.scrollTo(0,0);
 };
 window.openReturn=()=>{const l=entries().slice(-1)[0];if(!l)return openForm();
-  openForm();Object.entries({fs:l.ts,ts:l.fs,fd:l.td,td:l.td,mode:l.mode,cls:l.cls,fare:l.fare,km:l.km,purp:'Return to HQ'}).forEach(([k,v])=>$('f_'+k).value=v||'');$('f_endHQ').checked=isHQ(l.fs)};
+  openForm();Object.entries({fs:l.ts,ts:l.fs,fd:l.td,td:l.td,mode:l.mode,cls:l.cls,fare:l.fare,km:l.km,purp:'Return to HQ'}).forEach(([k,v])=>$('f_'+k).value=v||'');$('f_endHQ').checked=isHQ(l.fs);kmWas=[l.ts,l.fs];formKm()};
 $('f_ts').addEventListener('input',()=>{$('f_endHQ').checked=isHQ($('f_ts').value);if(isHQ($('f_ts').value)){$('r_on').checked=false;retToggle()}});
 function syncRet(){$('r_fs').value=$('f_ts').value;$('r_ts').value=S.profile.hq;
   if(!$('r_fd').value)$('r_fd').value=$('f_td').value||$('f_fd').value;
   if(!$('r_td').value||$('r_td').value<$('r_fd').value)$('r_td').value=$('r_fd').value;
-  if(!$('r_fare').dataset.t)$('r_fare').value=$('f_fare').value;if(!$('r_km').dataset.t)$('r_km').value=$('f_km').value}
+  if(!$('r_fare').dataset.t)$('r_fare').value=$('f_fare').value;if(!$('r_km').dataset.t)$('r_km').value=DIST.km($('f_ts').value,S.profile.hq)||(isHQ($('f_fs').value)?$('f_km').value:'')}
 window.retToggle=()=>{$('r_fields').classList.toggle('hide',!$('r_on').checked);if($('r_on').checked)$('f_endHQ').checked=false};
+$('oflist').innerHTML=DIST.offices.map(o=>`<option>${o}</option>`).join('');
+const kmHint=(a,b,v)=>{const m=DIST.km(a,b);return !m?'':m===String(v).trim()?'From map. Check with office record.':`Map distance: ${m} km`};
+/* new km for a changed From/To: a different pair of offices takes the map km; a km typed for the same pair is kept */
+const kmFor=(was,a,b,v)=>{const m=DIST.km(a,b),old=DIST.km(was[0],was[1]),t=String(v||'').trim();
+  if(m)return DIST.pair(a,b)!==DIST.pair(was[0],was[1])||!t?m:t;return old&&t===old?'':t};
+let kmWas=['',''];
+function formKm(){const a=$('f_fs').value,b=$('f_ts').value;$('f_km').value=kmFor(kmWas,a,b,$('f_km').value);kmWas=[a,b];$('f_kmh').textContent=kmHint(a,b,$('f_km').value)}
+['f_fs','f_ts'].forEach(id=>$(id).addEventListener('input',formKm));
+$('f_km').addEventListener('input',()=>$('f_kmh').textContent=kmHint($('f_fs').value,$('f_ts').value,$('f_km').value));
 ['f_fs','f_ts','f_fd','f_td','f_fare','f_km'].forEach(id=>$(id).addEventListener('input',syncRet));
 ['f_fd','f_td'].forEach(id=>$(id).addEventListener('change',syncRet));
 $('r_fd').addEventListener('change',()=>{if(!$('r_td').value||$('r_td').value<$('r_fd').value)$('r_td').value=$('r_fd').value});
@@ -508,8 +520,8 @@ function slotHTML(x,side,i,label,last){
   const ro=last?'readonly':'';
   return `<div class="leg" data-side="${side}" data-i="${i}"><div class="no">${label}${(side==='out'&&i>0)||(side==='back'&&!last)?`<button class="btnx" onclick="rmSlot('${side}',${i})">Remove</button>`:''}</div>
   <div class="grid">
-   <div><label>From</label><input data-k="fs" value="${esc(x.fs)}" ${side==='out'&&i===0?'':''}></div>
-   <div><label>To${last?' (HQ)':''}</label><input data-k="ts" value="${esc(x.ts)}" ${ro}></div>
+   <div><label>From</label><input data-k="fs" list="oflist" value="${esc(x.fs)}" ${side==='out'&&i===0?'':''}></div>
+   <div><label>To${last?' (HQ)':''}</label><input data-k="ts" list="oflist" value="${esc(x.ts)}" ${ro}></div>
    <div><label>Departure date</label><input type="date" data-k="fd" value="${x.fd}"></div>
    <div><label>Departure time</label><input type="time" data-k="ft" value="${x.ft}"></div>
    <div><label>Arrival date</label><input type="date" data-k="td" value="${x.td}"></div>
@@ -517,7 +529,7 @@ function slotHTML(x,side,i,label,last){
    <div><label>Mode</label><select data-k="mode">${MODES.map(m=>`<option ${m===x.mode?'selected':''}>${m}</option>`).join('')}</select></div>
    <div><label>Class</label><input data-k="cls" value="${esc(x.cls)}"></div>
    <div><label>Fare (₹)</label><input type="number" inputmode="decimal" data-k="fare" value="${x.fare}"></div>
-   <div><label>Distance (km)</label><input type="number" inputmode="decimal" data-k="km" value="${x.km}"></div>
+   <div><label>Distance (km)</label><input type="number" inputmode="decimal" data-k="km" value="${x.km}"><small data-kmh></small></div>
    <div class="full"><label>Purpose / work done</label><input data-k="purp" value="${esc(x.purp)}"></div>
    <div><label>Work type</label><input data-k="wt" list="wtlist" value="${esc(x.wt)}"></div>
    <div><label>Office / establishment</label><input data-k="off" value="${esc(x.off)}"></div>
@@ -538,9 +550,11 @@ function chain(){
     if(prev){if(!x._t.fs)x.fs=prev.ts;if(!x._t.fd)x.fd=prev.td||prev.fd;if(!x._t.mode)x.mode=prev.mode}
     if(!x._t.td||x.td<x.fd)x.td=x.fd});
   if(TF.back.length)TF.back[TF.back.length-1].ts=S.profile.hq;
+  L.forEach(x=>{x.km=kmFor(x._w||['',''],x.fs,x.ts,x.km);x._w=[x.fs,x.ts]});
   // push values to screen without disturbing the box being typed in
   $('tform').querySelectorAll('.leg').forEach(el=>{const x=TF[el.dataset.side][+el.dataset.i];
-    el.querySelectorAll('[data-k]').forEach(inp=>{if(inp!==document.activeElement&&inp.value!==(x[inp.dataset.k]||''))inp.value=x[inp.dataset.k]||''})});
+    el.querySelectorAll('[data-k]').forEach(inp=>{if(inp!==document.activeElement&&inp.value!==(x[inp.dataset.k]||''))inp.value=x[inp.dataset.k]||''});
+    el.querySelector('[data-kmh]').textContent=kmHint(x.fs,x.ts,x.km)});
   const a=L[0],z=L[L.length-1];const st=dt(a.fd,a.ft),en=dt(z.td,z.tt);
   $('t_info').textContent=$('t_reton').checked&&st&&en&&en>st&&a.ft&&z.tt?`Away from HQ: ${((en-st)/36e5).toFixed(1)} hours (${a.ft} on ${fmtD(a.fd)} to ${z.tt} on ${fmtD(z.td)})`:'';
 }
@@ -1098,7 +1112,7 @@ function parseTemplate(sheets){
         if(/^eg/i.test(xs(g('sl'))))return;const fd=xlDate(g('fd'));if(!fd)return;
         if(!xs(g('fs'))&&!xs(g('ts')))return;
         entries.push({id:uid(),fd,ft:xlTime(g('ft')),fs:xs(g('fs')),td:xlDate(g('td'))||fd,tt:xlTime(g('tt')),ts:xs(g('ts')),
-          mode:xs(g('mode'))||'Bus',cls:xs(g('cls')),fare:xs(g('fare')),km:xs(g('km')),wt:xs(g('wt')),off:xs(g('off')),cref:xs(g('cref')),purp:xs(g('purp')),rem:xs(g('rem'))})})}
+          mode:xs(g('mode'))||'Bus',cls:xs(g('cls')),fare:xs(g('fare')),km:xs(g('km'))||DIST.km(xs(g('fs')),xs(g('ts'))),wt:xs(g('wt')),off:xs(g('off')),cref:xs(g('cref')),purp:xs(g('purp')),rem:xs(g('rem'))})})}
   }
   const D=sheets['Daily Diary'];
   if(D)D.forEach((r,i)=>{if(!r||i<3)return;const d=xlDate(r[0]);const t=xs(r[2]);if(d&&t)notes[d]=t});

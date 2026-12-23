@@ -63,6 +63,10 @@ object Tours {
     fun isPublicTransport(mode: String): Boolean = !isOwnVehicle(mode) &&
         Regex("bus|rail|train|air|flight|taxi|auto|steamer|ferry|ksrtc|metro", RegexOption.IGNORE_CASE).containsMatchIn(mode)
 
+    /** Office vehicle or on foot: nothing is paid by the official, so its distance is never claimed as mileage. */
+    fun isNoClaimMode(mode: String): Boolean = !isOwnVehicle(mode) &&
+        Regex("department|govt|government|on foot|walk", RegexOption.IGNORE_CASE).containsMatchIn(mode)
+
     /** Halt at the place reached by each journey within a tour (time until the next departure). */
     fun halts(tours: List<Tour>): Map<JourneyRow, Long> {
         val out = mutableMapOf<JourneyRow, Long>()

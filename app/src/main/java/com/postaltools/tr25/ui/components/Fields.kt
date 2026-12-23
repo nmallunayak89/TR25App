@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.postaltools.tr25.logic.Dates
+import com.postaltools.tr25.logic.Distances
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -192,6 +194,40 @@ fun SuggestField(
             }
         }
     }
+}
+
+/** Place box with office names to pick from. Any other place can still be typed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaceField(label: String, value: String, onChange: (String) -> Unit, error: String? = null) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = remember(value) { Distances.suggest(value).filter { it != value } }
+    ExposedDropdownMenuBox(expanded = expanded && options.isNotEmpty(), onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onChange(it); expanded = true },
+            modifier = Modifier.fillMaxWidth().menuAnchor(),
+            label = { Text(label) },
+            singleLine = true,
+            isError = error != null,
+            supportingText = if (error != null) { { Text(error) } } else null,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+        )
+        ExposedDropdownMenu(expanded = expanded && options.isNotEmpty(), onDismissRequest = { expanded = false }) {
+            options.forEach { opt ->
+                DropdownMenuItem(text = { Text(opt) }, onClick = { onChange(opt); expanded = false })
+            }
+        }
+    }
+}
+
+/** Shows the map distance for the journey, with a button when a different km is typed. */
+@Composable
+fun MapDistance(from: String, to: String, typed: String, onUse: (String) -> Unit) {
+    val km = Distances.km(from, to)?.toString() ?: return
+    if (typed.trim() == km) Text("$km km is from the map. Check it with your office record.", style = MaterialTheme.typography.bodySmall)
+    else TextButton(onClick = { onUse(km) }) { Text("Use map distance: $km km") }
 }
 
 /** Yes / No choice; tapping the selected one again clears it. */
